@@ -194,7 +194,7 @@ if __name__ == "__main__":
     CSV_PATH   = BASE / "data" / "pointageA1_1.csv" 
     OUT_PREFIX = str(BASE / "data" / "validation_A1_1") 
 
-    N_ANNOTATED = 100  
+    N_ANNOTATED = 100
     SKIP_FRAMES = [77] 
     MATCH       = "bbox"     # "bbox" (old behaviour) | "contour" | "distance"
     MAX_DIST    = 20.0       # only used when MATCH == "distance"

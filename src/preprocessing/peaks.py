@@ -50,7 +50,7 @@ def count_log_peaks(
     min_distance: int | None = None,
     min_rel_height: float = 0.5,
     hull_dilate_px: int = 2,       # small margin so peaks on concavity mouths aren't clipped
-    same_polarity_thresh: float = 0.0,  # 0.0 = link any peaks connected within response > 0
+    same_polarity_thresh: float = 0.1,  # 0.0 = link any peaks connected within response > 0
     plot: bool = True,
 ) -> tuple[int, np.ndarray]:
 

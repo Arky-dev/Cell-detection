@@ -19,25 +19,31 @@ class SegmentationConfig:
 
 @dataclass
 class ScoringConfig:
-    hull_gauss: tuple = (3093.0, 1204.0)
-    bbox_gauss: tuple = (3841.0, 1069.0, 621.0)
+    hull_gauss: tuple = (3093.0, 1204.0) # A1_1
+    # hull_gauss: tuple = (1800.0, 700.0) # A2_1
+    # hull_gauss: tuple = (2100.0, 1100.0) # A3_1
+    # hull_gauss: tuple = (2600.0, 1000.0) # A4_1
+    bbox_gauss: tuple = (3841.0, 1069.0, 621.0) # A1_1
+    # bbox_gauss: tuple = (2200, 1000) # A2_1
+    # bbox_gauss: tuple = (2750, 1100) # A3_1
+    # bbox_gauss: tuple = (2900, 800) # A4_1
     contact_range: tuple = (0.5140275728830904, 0.7931280860290733)
     circ_range: tuple = (0.5603371661520448, 0.9029088891712335)
     edge_range: tuple = (0.15, 0.55)
-    snr_range: tuple = (2.0, 8.0)                          # NEW: placeholder, calibrate on your videos
+    snr_range: tuple = (2.0, 8.0)
     touch_tol: float = 2.0
     log_sigma: float = 4.0
     peak_decay: float = 0.5404798600376985
     peak_circ_thresh: float = 0.8261089588500332
     exponents: dict = field(default_factory=lambda: DEFAULT_EXPONENTS)
-    score_floor: float = 0.0                               # NEW: e.g. 0.05 so one zero score is not fatal
+    score_floor: float = 0.0
     low_conf_thresh: float = 0.0
 
 
 
 @dataclass
 class SpatialConfig:
-    k_decay: float = 0.2888882565112791
+    k_decay: float = 0.14
     min_neighbor_bbox_area: float = 300.0
     max_neighbor_bbox_area: float = 50000.0
     keep_threshold: float = 0.12

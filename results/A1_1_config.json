@@ -45,7 +45,7 @@
     "low_conf_thresh": 0.0
   },
   "spatial": {
-    "k_decay": 0.2888882565112791,
+    "k_decay": 0.14,
     "min_neighbor_bbox_area": 300.0,
     "max_neighbor_bbox_area": 50000.0,
     "keep_threshold": 0.12

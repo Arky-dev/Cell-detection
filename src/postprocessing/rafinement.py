@@ -32,7 +32,7 @@ def raf_proximite(dets, cfg):
             if np.hypot(*(coords[i] - coords[j])) < mins[j] + mins[i]:
                 count += 1
         
-        factor = min(1.0, float(np.exp(-cfg.k_decay * (count - 1))))
+        factor = min(1.0, float(np.exp(-cfg.k_decay * (count))))
         new = replace(det, confidence=det.confidence * factor, count=count)
 
         if new.confidence >= cfg.keep_threshold:

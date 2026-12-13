@@ -70,16 +70,18 @@ def segment_frame(frame, background) -> Stages:
     diff = np.clip(abs_diff, 0, 255).astype(np.uint8)
     # diff = cv2.GaussianBlur(diff, (0, 0), sigmaX=2.0)
 
-    sobelx = cv2.Sobel(diff, cv2.CV_64F, 1, 0, ksize=3)
-    sobely = cv2.Sobel(diff, cv2.CV_64F, 0, 1, ksize=3)
-    mag = cv2.magnitude(sobelx, sobely)
-    grad_norm = cv2.normalize(mag, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    # sobelx = cv2.Sobel(diff, cv2.CV_64F, 1, 0, ksize=3)
+    # sobely = cv2.Sobel(diff, cv2.CV_64F, 0, 1, ksize=3)
+    # mag = cv2.magnitude(sobelx, sobely)
+    sm = cv2.GaussianBlur(abs_diff, (0, 0), 1.0)          # try 0.7 to 1.5; your σ=2 was probably too strong
+    mag = cv2.magnitude(cv2.Scharr(sm, cv2.CV_32F, 1, 0), cv2.Scharr(sm, cv2.CV_32F, 0, 1))
+    grad_norm = np.clip(mag / (np.percentile(mag, 99.5) + 1e-8) * 255, 0, 255).astype(np.uint8)
 
     binary = binarize_glissante(grad_norm)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     closed = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, k)
     filled = binary_fill_holes(closed > 0).astype(np.uint8) * 255
-    mask = cv2.morphologyEx(filled, cv2.MORPH_OPEN, k)
+    mask = cv2.morphologyEx(filled, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
 
     return Stages(signed, abs_diff, grad_norm, mask)
 

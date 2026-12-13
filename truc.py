@@ -14,9 +14,19 @@ tif_path = r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\da
 
 cfg = PipelineConfig()
 cfg.spatial.keep_threshold = 0.4319865828347951   # your old single-frame threshold
+cfg.spatial.keep_threshold = 0.0   # your old single-frame threshold
 
 stack = load_stack(tif_path, channel=0, n_channels=1)
 backgrounds = compute_backgrounds(stack)  # replaces np.median(stack, axis=0)
+
+# detections = []
+# refdets = []
+
+# for t in range(50):
+#     dets = detect_cells(stack[t], backgrounds[t], cfg, return_stages=False)
+#     detections += dets
+#     dets2 = raf_proximite(dets, cfg.spatial)
+#     refdets += dets2
 
 t = 5
 dets, stages = detect_cells(stack[t], backgrounds[t], cfg, return_stages=True)
@@ -53,6 +63,15 @@ def visualize_debug_stages(frame, detections, stages):
     plt.show()
 
 visualize_debug_stages(stack[t], dets, stages)
+
+# plt.hist([d["bbox_area"] for d in detections if d["bbox_area"] <= 10000], bins=40, alpha=0.5, label='x')
+# plt.hist([d["bbox_area"] for d in dets if d["bbox_area"] <= 10000], bins, alpha=0.5, label='y')
+# plt.legend(loc='upper right')
+# plt.show()
+
+# plt.hist([d["hull_area"] for d in detections if d["hull_area"] <= 10000], bins=40, alpha=0.5, label='x')
+# plt.hist(4*[d["hull_area"] for d in refdets if d["hull_area"] <= 10000], bins=40, alpha=0.5, label='x')
+# plt.show()
 
 # --- optional: your old peak-debugging block ---
 # det = dets[129]

@@ -11,7 +11,8 @@ from scipy.spatial import cKDTree
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
-from process import binarize_glissante, load_stack
+from src.preprocessing.segmentation import binarize_glissante
+from src.io import load_stack
 from test import show_bbox_log, count_log_peaks
 
 from src.scoring import _ramp, _gaussian_score
@@ -75,8 +76,9 @@ def detect_cells_scored(
     etapes: bool = False,
 ):
     
-    signed_diff = frame.astype(np.float32) - background
-    diff = np.abs(signed_diff).astype(np.uint8)
+    signed = frame.astype(np.float32) - background
+    abs_diff = np.abs(signed)
+    diff = abs_diff
 
     # log_sigmas = np.geomspace(4.0, 45.0, num=6)
     # log_stack = np.stack([
@@ -84,9 +86,11 @@ def detect_cells_scored(
     #     for s in log_sigmas
     # ], axis=0)
 
-    sobelx = cv2.Sobel(diff, cv2.CV_64F, 1, 0, ksize=3)
-    sobely = cv2.Sobel(diff, cv2.CV_64F, 0, 1, ksize=3)
-    mag = cv2.magnitude(sobelx, sobely)
+    # sobelx = cv2.Sobel(diff, cv2.CV_64F, 1, 0, ksize=3)
+    # sobely = cv2.Sobel(diff, cv2.CV_64F, 0, 1, ksize=3)
+    # mag = cv2.magnitude(sobelx, sobely)
+    sm = cv2.GaussianBlur(abs_diff, (0, 0), 1.0)          # try 0.7 to 1.5; your σ=2 was probably too strong
+    mag = cv2.magnitude(cv2.Scharr(sm, cv2.CV_32F, 1, 0), cv2.Scharr(sm, cv2.CV_32F, 0, 1))
     grad_norm = cv2.normalize(mag, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
 
     binary = binarize_glissante(grad_norm)
@@ -589,22 +593,23 @@ if __name__ == "__main__":
 
     # visualize_detections(truc, [])
 
-    # log_crop = show_bbox_log(stack[0], (1743, 1085, 48, 47), sigma=4.0)
-    # n_peaks, peaks = count_log_peaks(log_crop, polarity="auto", min_rel_height=0.35, plot=True)
-
+    stackno = 0
     dets, stages = detect_cells_scored(
-        stack[80],
+        stack[stackno],
         background,
         low_conf_thresh=0.0,
         etapes=True,
     )
+    # log_crop = show_bbox_log(stack[0], (312, 1191, 86, 101), sigma=4.0)
+    # n_peaks, peaks = count_log_peaks(log_crop, stack[0], dets[41]["cnt"], bbox, polarity="positive", plot=True)
+    # n_peaks, peaks = count_log_peaks(log_crop, polarity="auto", min_rel_height=0.35, plot=True)
 
-    dets = refine_by_closeness(dets, threshold=0.4319865828347951)
-    visualize_detections(stack[80], dets)
+    dets = refine_by_closeness(dets, threshold=0.0)
+    visualize_detections(stack[stackno], dets)
 
-    # det = dets[129]
-    # log_crop = show_bbox_log(stages["grad_norm"], det["bbox"], sigma=4.0)
-    # n_peaks, peaks = count_log_peaks(log_crop, stack[87], det["contour"], det["bbox"], polarity="positive", plot=True)
+    det = dets[36]
+    log_crop = show_bbox_log(stages["grad_norm"], det["bbox"], sigma=4.0)
+    n_peaks, peaks = count_log_peaks(log_crop, stack[stackno], det["contour"], det["bbox"], polarity="positive", plot=True, same_polarity_thresh=0.1)
 
     # visualize_debug_stages(stack[0], dets, stages)
 
@@ -624,22 +629,22 @@ if __name__ == "__main__":
     # end = min(len(stack), target_frame + window + 1)
     # local_idx = target_frame - start
 
-    raw_window_dets = [
-        refine_by_closeness(detect_cells_scored(f, background, low_conf_thresh=0.0), threshold=0.1)
-        for f in tqdm.tqdm(stack)
-    ]
+    # raw_window_dets = [
+    #     refine_by_closeness(detect_cells_scored(f, background, low_conf_thresh=0.0), threshold=0.1)
+    #     for f in tqdm.tqdm(stack)
+    # ]
 
-    # 3. Second pass: temporal refinement across the window
-    clean_detections = refine_detections_temporally(
-        raw_window_dets,
-        window=2,
-        high_conf_thresh=0.48,  # lower to 0.42 if you want even higher recall
-        min_rescue_raw=0.12,
-        fill_gaps=True,
-    )
+    # # 3. Second pass: temporal refinement across the window
+    # clean_detections = refine_detections_temporally(
+    #     raw_window_dets,
+    #     window=2,
+    #     high_conf_thresh=0.48,  # lower to 0.42 if you want even higher recall
+    #     min_rescue_raw=0.12,
+    #     fill_gaps=True,
+    # )
 
-    with open(r'C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\optimized_detections_timed_t01.pkl', 'wb') as handle:
-        pickle.dump(clean_detections, handle, protocol=pickle.HIGHEST_PROTOCOL)
+    # with open(r'C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\optimized_detections_timed_t01.pkl', 'wb') as handle:
+    #     pickle.dump(clean_detections, handle, protocol=pickle.HIGHEST_PROTOCOL)
 
     # raw_t = raw_window_dets[local_idx]
     # refined_t = refined_window_dets[local_idx]

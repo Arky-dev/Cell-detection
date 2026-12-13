@@ -34,6 +34,10 @@ def detections_to_csv(path: str, frames: list[list[Detection]]) -> None:
                             f"{d.confidence:.4f}", f"{d.hull_area:.1f}", int(d.interpolated)])
 
 
+# def save_detections_mdf(mdf_path, frame_detections)
+
+
+
 def load_stack(filepath, channel=0, n_channels=1):
 
     with tiff.TiffFile(filepath, is_ome=False, is_mmstack=False) as tif:
