@@ -68,9 +68,6 @@ def _metrics(tp: int, fp: int, fn: int) -> dict:
     return {"TP": tp, "FP": fp, "FN": fn, "precision": p, "recall": r, "F1": f1}
 
 
-# --------------------------------------------------------------------------- #
-# Evaluation
-# --------------------------------------------------------------------------- #
 def evaluate(frames, ref, eval_frames, match="bbox", max_dist=20.0, min_conf=0.0):
     """Return (rows, overall, tp_dets, fp_dets, fn_points).
 
@@ -113,9 +110,7 @@ def sweep(frames, ref, eval_frames, thresholds, **kw):
     print(f"best F1 = {best[1]:.3f} at threshold {best[0]}")
 
 
-# --------------------------------------------------------------------------- #
-# Diagnostics: what do the false positives look like compared to true positives?
-# --------------------------------------------------------------------------- #
+
 def _vals(dets, key):
     out = []
     for _, d in dets:
@@ -149,9 +144,7 @@ def write_errors_csv(path, fp_dets, fn_points):
             w.writerow({"kind": "FN", "frame": t + 1, "x": round(x, 1), "y": round(y, 1)})
 
 
-# --------------------------------------------------------------------------- #
-# Entry point
-# --------------------------------------------------------------------------- #
+
 def run_validation(pkl_path, csv_path, out_prefix, n_annotated=100, skip_frames=(),
                    match="bbox", max_dist=20.0, min_conf=0.0, do_sweep=False):
     frames, cfg = load_detections(pkl_path)
@@ -194,7 +187,7 @@ if __name__ == "__main__":
 
     N_ANNOTATED = 100  
     SKIP_FRAMES = [77] 
-    MATCH       = "bbox"     # "bbox" (old behaviour) | "contour" | "distance"
+    MATCH       = "bbox"     # "bbox" | "contour" | "distance"
     MAX_DIST    = 20.0       # only used when MATCH == "distance"
     MIN_CONF    = 0.0  
     DO_SWEEP    = False 
