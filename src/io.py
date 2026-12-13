@@ -50,3 +50,25 @@ def load_stack(filepath, channel=0, n_channels=1):
     lut = np.clip((vals - p_low) / (p_high - p_low + 1e-8) * 255, 0, 255).astype(np.uint8)
 
     return lut[raw_stack]
+
+
+def save_trajectories_mdf(trajectories, output_path):
+    """Export trajectories to MTrackJ (.mdf) format."""
+    with open(output_path, "w") as f:
+        f.write("MTrackJ 1.2.0 Data File\n")
+        f.write("Assembly 1\n")
+        f.write("Cluster 1\n")
+
+        for track_id, tr in enumerate(trajectories, start=1):
+            frames = tr["frames"]
+            positions = tr["positions"]
+
+            f.write(f"Track {track_id}\n")
+
+            for point_id, (frame, pos) in enumerate(zip(frames, positions), start=1):
+                x, y = pos[:2]
+                # ImageJ uses 1-based frame indexing
+                t = frame + 1
+                f.write(f"Point {point_id} {x} {y} 1 {t} 1\n")
+
+        f.write("End of MTrackJ Data File\n")
