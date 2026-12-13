@@ -11,9 +11,12 @@ On essaye avec sobelx
 
 
 
-Wasserstein? Laplacian of Gaussians
+Wasserstein? 
+Laplacian of Gaussians - on a testé c'était pas ouf
 
 Métriques de rondeur : aire/perimetre ? remplissage enveloppe convexe ? Remplissage du bord de l'enveloppe ?
 
+
 Sobel vs just background substraction ?
 
+Mettre un petit flou gaussien avant le sobel ?

@@ -8,6 +8,7 @@ from scipy.optimize import linear_sum_assignment
 from matplotlib.patches import Rectangle
 from matplotlib.collections import LineCollection
 import tqdm
+import pickle
 
 
 
@@ -179,6 +180,7 @@ def hull_contact_and_circularity(
     cy = np.interp(c_even_s, c_cum, closed_cnt[:, 1])
     cnt_samples = np.column_stack([cx, cy])  # (K, 2)
 
+    # scipy.spatial.cKDTree(cnt_samples).query(hull_samples, k=1) ????
     # 5. Nearest-neighbor distance from each hull sample to the contour
     # (Chunked to keep memory flat even on huge contours)
     touching_count = 0
@@ -196,25 +198,14 @@ def hull_contact_and_circularity(
     return float(hull_contact), hull_circularity
 
 
-# --- Example Filtering ---
-# valid_contours = []
-# for cnt in contours:
-#     if cv2.contourArea(cnt) < 50:
-#         continue
-
-#     contact, hull_circ = hull_contact_and_circularity(cnt, touch_tol=2.0)
-
-#     # Discs:      contact ~ 0.98, hull_circ ~ 0.90
-#     # Horseshoes: contact ~ 0.80, hull_circ ~ 0.85
-#     # Ragged:     contact ~ 0.20, hull_circ ~ 0.85
-#     if contact > 0.65 and hull_circ > 0.70:
-#         valid_contours.append(cnt)
-
 
 def detect_cells(frame, background, min_area=900, max_area=12000, min_circularity=0.45, etapes=False):
 
     diff = np.abs(frame.astype(np.float32) - background).astype(np.uint8)
-    diff = frame
+    # blurred = cv2.GaussianBlur(diff, ksize=(5, 5), sigmaX=1.0)
+
+    # log = cv2.Laplacian(blurred, ddepth=cv2.CV_16S, ksize=3)
+    # diff = log
 
     sobelx = cv2.Sobel(diff, cv2.CV_64F, 1, 0, ksize=3)
     sobely = cv2.Sobel(diff, cv2.CV_64F, 0, 1, ksize=3)
@@ -231,17 +222,18 @@ def detect_cells(frame, background, min_area=900, max_area=12000, min_circularit
     detections = []
     for cnt in contours:
         area = cv2.contourArea(cnt)
-        if (min_area <= area <= max_area):
-            perimeter = cv2.arcLength(cnt, True)
-            if perimeter != 0:
-                contact, hull_circ = hull_contact_and_circularity(cnt, touch_tol=2.0)
-                if contact >= 0.6 and hull_circ >= 0.7:
-                    M = cv2.moments(cnt)
-                    if M["m00"] == 0:
-                        continue
-                    cx = M["m10"] / M["m00"]
-                    cy = M["m01"] / M["m00"]
-                    bbox = cv2.boundingRect(cnt)
+        perimeter = cv2.arcLength(cnt, True)
+        if perimeter != 0:
+            contact, hull_circ = hull_contact_and_circularity(cnt, touch_tol=2.0)
+            if contact >= 0.6 and hull_circ >= 0.7:
+                M = cv2.moments(cnt)
+                if M["m00"] == 0:
+                    continue
+                cx = M["m10"] / M["m00"]
+                cy = M["m01"] / M["m00"]
+                bbox = cv2.boundingRect(cnt)
+                area = bbox[2]*bbox[3]
+                if (min_area <= area <= max_area):
                     detections.append({"centroid": (cx, cy), "bbox": bbox, "area": area})
 
     if etapes:
@@ -407,25 +399,35 @@ def save_tracking_video(stack, tracks, output_path="tracked_cells.mp4", fps=15, 
 
 
 if __name__ == "__main__":
-    tif_path = r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\data\_1_MMStack_A2_1.ome.tif"
+    tif_path = r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\data\_1_MMStack_A1_1.ome.tif"
 
     stack = load_stack(tif_path, channel=0, n_channels=1)
     background = np.median(stack, axis=0).astype(np.float32)
 
-    dets, stages = detect_cells(
-        stack[41],
-        background,
-        min_area=900,
-        max_area=12000,
-        min_circularity=0.45,
-        etapes=True,
-    )
-    visualize_detections(stack[41], dets)
+    # truc = np.abs(np.abs(stack[1]-stack[0])-np.mean(np.abs(stack[1]-stack[0])))
+    # for i in range(1,40):
+    #     truc += np.abs(np.abs(stack[i+1]-stack[i])-np.mean(np.abs(stack[i+1]-stack[i])))
+    # truc = truc/10
 
-    visualize_debug_stages(stack[41], dets, stages)
+    # visualize_detections(truc, [])
+
+
+    # dets, stages = detect_cells(
+    #     stack[0],
+    #     background,
+    #     min_area=900,
+    #     max_area=12000,
+    #     min_circularity=0.45,
+    #     etapes=True,
+    # )
+    # visualize_detections(stack[0], dets)
+
+    # visualize_debug_stages(stack[0], dets, stages)
 
     # all_detections = [detect_cells(frame, background) for frame in tqdm.tqdm(stack)]
+
+    with open(r'C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\optimized_detections.pkl', "rb") as f:
+        all_detections = pickle.load(f)
     
-    # tracks = track_cells(all_detections, max_dist=35.0, max_missed=2, min_track_len=5)
-    # tracks = track_cells(all_detections, max_dist=35.0, max_missed=2, min_track_len=5)
-    # save_tracking_video(stack, tracks, output_path=r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\data\tracked.mp4", fps=5, tail_length=144)
+    tracks = track_cells(all_detections, max_dist=100.0, max_missed=2, min_track_len=5)
+    save_tracking_video(stack, tracks, output_path=r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\data\tracked_optimized.mp4", fps=5, tail_length=144)

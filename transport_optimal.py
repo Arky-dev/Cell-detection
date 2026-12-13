@@ -403,9 +403,9 @@ if __name__ == "__main__":
 
 """
 if __name__ == "__main__":
-    tif_path = "../data/_1_MMStack_A1_1.ome.tif"
+    tif_path = r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\data\_1_MMStack_A1_1.ome.tif"
     stack = load_stack(tif_path, channel=0, n_channels=1)
-    with open("all_detection.pkl", "rb") as f:
+    with open(r'C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\optimized_detections.pkl', "rb") as f:
         all_detections = pickle.load(f)
     trajectories = full_trajectory(all_detections, max_missing=2)
     trajectories = [t for t in trajectories if len(t["frames"])> 20]
