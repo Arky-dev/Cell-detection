@@ -36,7 +36,7 @@ See the report (`rapport_CV.pdf`) for the method, the validation protocol and th
 Python 3.10 or later, and:
 
 ```
-numpy  scipy  opencv-python  matplotlib  pandas  tqdm, tifffile
+numpy, scipy, cv2, matplotlib, pandas, tqdm, tifffile
 ```
 
 ## Usage
