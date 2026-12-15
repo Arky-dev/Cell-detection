@@ -48,6 +48,8 @@ numpy, scipy, cv2, matplotlib, pandas, tqdm, tifffile
 
 ## Usage
 
+/!\ We did not manage to upload the TIF file in the project because it is too big. Please download it here : https://drive.google.com/file/d/16O-YvrtIQUqGtGgkZIfjcrSCfwBD64zN/view?usp=sharing and put it in the `data` folder. 
+
 To run the pipeline on a stack of images, just modify the path in `pipeline.py`. Note that this will use the default configuration.
 To use a custom configuration (and adapt the program to different cell sizes), you can use `config-helper` to find a good approximation of the spread on the size of cells.
 
