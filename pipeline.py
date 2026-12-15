@@ -214,7 +214,7 @@ if __name__ == "__main__":
     cfg = PipelineConfig()
 
     PREVIEW_FRAME = 80
-    N_WORKERS = 3 # None ça met à nombre de coeurs -1
+    N_WORKERS = None # None ça met à nombre de coeurs -1
 
     TRACK_KWARGS = dict(
         max_missing=2,

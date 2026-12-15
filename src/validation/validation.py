@@ -10,7 +10,7 @@ from src.io import load_detections
 
 #lancer avec : "python -m src.validation.validation"
 
-def load_points_csv(path) -> dict[int, list[tuple[float, float]]]:
+def load_points_csv(path):
 
     df = pd.read_csv(path)
     df.columns = [c.strip().lower() for c in df.columns]
@@ -20,32 +20,21 @@ def load_points_csv(path) -> dict[int, list[tuple[float, float]]]:
     return dict(out)
 
 
-def _edges(points, dets, match: str, max_dist: float) -> list[list[int]]:
-    if match == "contour":
-        import cv2
+def _edges(points, dets):
     edges = []
     for px, py in points:
         e = []
         for j, d in enumerate(dets):
-            if match == "bbox":
-                x, y, w, h = d["bbox"]
-                ok = x <= px < x + w and y <= py < y + h
-            elif match == "contour":
-                ok = cv2.pointPolygonTest(d["contour"], (float(px), float(py)), False) >= 0
-            elif match == "distance":
-                cx, cy = d["centroid"]
-                ok = np.hypot(px - cx, py - cy) <= max_dist
-            else:
-                raise ValueError(f"unknown match mode: {match}")
+            x, y, w, h = d["bbox"]
+            ok = x <= px < x + w and y <= py < y + h
             if ok:
                 e.append(j)
         edges.append(e)
     return edges
 
 
-def one_to_one_matching(points, dets, match="bbox", max_dist=20.0) -> dict[int, int]:
-    """Maximum one-to-one matching. Returns {det_index: point_index}."""
-    edges = _edges(points, dets, match, max_dist)
+def one_to_one_matching(points, dets) :
+    edges = _edges(points, dets)
     det_to_point: dict[int, int] = {}
 
     def augment(i: int, seen: set[int]) -> bool:
@@ -70,7 +59,7 @@ def _metrics(tp: int, fp: int, fn: int) -> dict:
     return {"TP": tp, "FP": fp, "FN": fn, "precision": p, "recall": r, "F1": f1}
 
 
-def evaluate(frames, ref, eval_frames, match="bbox", max_dist=20.0, min_conf=0.0):
+def evaluate(frames, ref, eval_frames, min_conf=0.0):
     """Return (rows, overall, tp_dets, fp_dets, fn_points).
 
     tp_dets / fp_dets : list of (frame_idx, detection)
@@ -81,7 +70,7 @@ def evaluate(frames, ref, eval_frames, match="bbox", max_dist=20.0, min_conf=0.0
     for t in eval_frames:
         dets = [d for d in (frames[t] if t < len(frames) else []) if d["confidence"] >= min_conf]
         pts = ref.get(t, [])
-        m = one_to_one_matching(pts, dets, match, max_dist)
+        m = one_to_one_matching(pts, dets)
         tp = len(m)
         fp, fn = len(dets) - tp, len(pts) - tp
 
@@ -95,13 +84,13 @@ def evaluate(frames, ref, eval_frames, match="bbox", max_dist=20.0, min_conf=0.0
     return rows, _metrics(*tot), tp_dets, fp_dets, fn_points
 
 
-def sweep(frames, ref, eval_frames, thresholds, **kw):
+def sweep(frames, ref, eval_frames, thresholds):
     """Global metrics vs. a minimum-confidence filter applied to the saved detections.
     """
     print(f"{'thr':>6} {'TP':>6} {'FP':>6} {'FN':>6} {'prec':>7} {'rec':>7} {'F1':>7}")
     best = (None, -1.0)
     for thr in thresholds:
-        _, o, *_ = evaluate(frames, ref, eval_frames, min_conf=thr, **kw)
+        _, o, *_ = evaluate(frames, ref, eval_frames, min_conf=thr)
         f = lambda v: "   -   " if v is None else f"{v:7.3f}"
         print(f"{thr:6.2f} {o['TP']:6d} {o['FP']:6d} {o['FN']:6d} {f(o['precision'])} {f(o['recall'])} {f(o['F1'])}")
         if o["F1"] is not None and o["F1"] > best[1]:
@@ -144,8 +133,7 @@ def write_errors_csv(path, fp_dets, fn_points):
 
 
 
-def run_validation(pkl_path, csv_path, out_prefix, n_annotated=100, skip_frames=(),
-                   match="bbox", max_dist=20.0, min_conf=0.0, do_sweep=False):
+def run_validation(pkl_path, csv_path, out_prefix, n_annotated=100, skip_frames=(), match="bbox", max_dist=20.0, min_conf=0.0, do_sweep=False):
     frames, cfg = load_detections(pkl_path)
     ref = load_points_csv(csv_path)
 
@@ -158,8 +146,7 @@ def run_validation(pkl_path, csv_path, out_prefix, n_annotated=100, skip_frames=
         print(f"warning: {n_missing} evaluated frames have no reference point at all "
               f"(all their detections count as FP). Add them to skip_frames if they were simply not annotated.")
 
-    kw = dict(match=match, max_dist=max_dist)
-    rows, overall, tp_dets, fp_dets, fn_points = evaluate(frames, ref, eval_frames, min_conf=min_conf, **kw)
+    rows, overall, tp_dets, fp_dets, fn_points = evaluate(frames, ref, eval_frames, min_conf=min_conf)
 
     with open(f"{out_prefix}_validation.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=["frame", "TP", "FP", "FN", "precision", "recall", "F1"])
@@ -172,7 +159,7 @@ def run_validation(pkl_path, csv_path, out_prefix, n_annotated=100, skip_frames=
     describe_errors(tp_dets, fp_dets)
     if do_sweep:
         print()
-        sweep(frames, ref, eval_frames, np.arange(0.2, 0.95, 0.05), **kw)
+        sweep(frames, ref, eval_frames, np.arange(0.2, 0.95, 0.05))
     return overall
 
 
@@ -187,10 +174,7 @@ if __name__ == "__main__":
 
     N_ANNOTATED = 100  
     SKIP_FRAMES = [77] 
-    MATCH       = "bbox"     # "bbox" ou "contour" ou "distance"
-    MAX_DIST    = 20.0       # only used when MATCH == "distance"
     MIN_CONF    = 0.0  
     DO_SWEEP    = False 
 
-    run_validation(PKL_PATH, CSV_PATH, OUT_PREFIX, N_ANNOTATED, SKIP_FRAMES,
-                   MATCH, MAX_DIST, MIN_CONF, DO_SWEEP)
+    run_validation(PKL_PATH, CSV_PATH, OUT_PREFIX, N_ANNOTATED, SKIP_FRAMES, MIN_CONF, DO_SWEEP)

@@ -4,14 +4,11 @@ from scipy.ndimage import maximum_filter
 import matplotlib.pyplot as plt
 
 
-def show_bbox_log(frame: np.ndarray, bbox: tuple[int, int, int, int], sigma: float = 2.0) -> np.ndarray:
-    """
-    Compute and display the Laplacian of Gaussian (LoG) of a bounding box in `frame`.
-    """
+def show_bbox_log(frame, bbox, sigma):
+
     x, y, w, h = bbox
     img_h, img_w = frame.shape[:2]
 
-    # Pad before filtering to avoid border artifacts, then crop back to exact bbox
     pad = int(np.ceil(3 * sigma))
     x0, y0 = max(0, x - pad), max(0, y - pad)
     x1, y1 = min(img_w, x + w + pad), min(img_h, y + h + pad)
@@ -20,30 +17,17 @@ def show_bbox_log(frame: np.ndarray, bbox: tuple[int, int, int, int], sigma: flo
     blurred = cv2.GaussianBlur(patch, (0, 0), sigmaX=sigma)
     lap_patch = cv2.Laplacian(blurred, cv2.CV_32F, ksize=3)
 
-    raw_crop = frame[y : y + h, x : x + w]
     log_crop = lap_patch[y - y0 : y - y0 + h, x - x0 : x - x0 + w]
 
     return log_crop
 
 
-def count_log_peaks(
-    log_crop: np.ndarray,
-    frame: np.ndarray,
-    contour: np.ndarray,
-    bbox: tuple[int, int, int, int],
-    polarity: str = "auto",        # "positive" (red), "negative" (blue), or "auto"
-    min_distance: int | None = None,
-    min_rel_height: float = 0.5,
-    hull_dilate_px: int = 2,       # small margin so peaks on concavity mouths aren't clipped
-    same_polarity_thresh: float = 0.1,  # 0.0 = link any peaks connected within response > 0
-    plot: bool = True,
-) -> tuple[int, np.ndarray]:
+def count_log_peaks(log_crop, frame, contour, bbox, polarity = "auto", min_distance = None, min_rel_height = 0.5, hull_dilate_px = 2,  same_polarity_thresh = 0.1,  plot = True):
 
     x, y, w, h = bbox
     shifted_cnt = contour - [x, y]
     orig_crop = frame if frame.shape[:2] == (h, w) else frame[y : y + h, x : x + w]
 
-    # 1. Rasterize contour and its convex hull (captures peaks inside concave pockets)
     contour_mask = np.zeros((h, w), dtype=np.uint8)
     cv2.drawContours(contour_mask, [shifted_cnt], -1, 1, thickness=-1)
 
@@ -66,7 +50,6 @@ def count_log_peaks(
     if min_distance is None:
         min_distance = max(4, int(round(0.65 * r_ref)))
 
-    # 2. Pick polarity from pixels inside the convex hull
     if polarity == "auto":
         hull_vals = log_crop[valid_mask]
         polarity = "positive" if np.max(hull_vals) >= abs(np.min(hull_vals)) else "negative"
@@ -77,7 +60,6 @@ def count_log_peaks(
     if max_val <= 0:
         return 0, np.empty((0, 2), dtype=int)
 
-    # 3. Run NMS on unmasked response, then restrict peaks to `valid_mask`
     local_max = (
         (response == maximum_filter(response, size=2 * min_distance + 1))
         & valid_mask
@@ -90,7 +72,6 @@ def count_log_peaks(
     strengths = response[peaks_yx[:, 0], peaks_yx[:, 1]]
     peaks_yx = peaks_yx[np.argsort(strengths)[::-1]]
 
-    # 4. Compare secondary peaks against contour border vs. Peak #1's interior intensity
     border_mask = np.zeros((h, w), dtype=np.uint8)
     cv2.drawContours(border_mask, [shifted_cnt], -1, 1, thickness=2)
     border_val = float(np.median(orig_crop[border_mask > 0]))
@@ -115,7 +96,6 @@ def count_log_peaks(
         else:
             kept_peaks.append([py, px])
 
-    # 5. Keep at most one peak (the strongest) per connected component of the same LoG polarity
     _, comp_labels = cv2.connectedComponents(
         (response > same_polarity_thresh * max_val).astype(np.uint8),
         connectivity=8,
@@ -133,7 +113,7 @@ def count_log_peaks(
     rejected_yx = np.array(rejected_peaks, dtype=int).reshape(-1, 2)
 
     if plot:
-        fig, ax = plt.subplots(figsize=(4.5, 4.5))
+        _, ax = plt.subplots(figsize=(4.5, 4.5))
         vmax = max(float(np.max(np.abs(log_crop))), 1e-6)
         ax.imshow(log_crop, cmap="RdBu_r", vmin=-vmax, vmax=vmax)
 

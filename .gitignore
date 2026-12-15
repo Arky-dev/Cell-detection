@@ -1,2 +1,3 @@
 __pycache__
-resultsdata/*.ome.tif
+results
+data/*.ome.tif

@@ -62,12 +62,8 @@ def estimate_noise_sigma(signed_diff):
     return float(1.4826 * np.median(np.abs(signed_diff - med)))
 
 
-def contour_snr(abs_diff: np.ndarray, cnt: np.ndarray, noise_sigma: float, ring: int = 8) -> float:
-    """(mean |diff| inside contour - mean |diff| in a surrounding ring) / noise_sigma.
+def contour_snr(abs_diff, cnt, noise_sigma, ring=8):
 
-    Independent of cell size, which is what separates a small real cell from speckle.
-    The ring may include a neighbouring cell; that only lowers the SNR (conservative).
-    """
     H, W = abs_diff.shape
     x, y, w, h = cv2.boundingRect(cnt)
     m = ring + 1
@@ -84,4 +80,5 @@ def contour_snr(abs_diff: np.ndarray, cnt: np.ndarray, noise_sigma: float, ring:
         return 0.0
     inside = float(crop[mask > 0].mean())
     outside = float(crop[ring_mask].mean())
+
     return (inside - outside) / (noise_sigma + 1e-8)

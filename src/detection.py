@@ -7,7 +7,6 @@ import cv2
 import numpy as np
 from scipy.ndimage import binary_fill_holes, binary_propagation
 
-from config.config import PipelineConfig, ScoringConfig, SegmentationConfig
 from src.preprocessing.features import contour_edge_strength, contour_snr, estimate_noise_sigma, gaussian_score, hull_contact_and_circularity, ramp
 from src.preprocessing.segmentation import binarize_glissante 
 from src.preprocessing.peaks import show_bbox_log, count_log_peaks
@@ -63,7 +62,7 @@ class Stages:
 
 
 
-def segment_frame(frame, background) -> Stages:
+def segment_frame(frame, background):
 
     signed = frame.astype(np.float32) - background
     abs_diff = np.abs(signed)
@@ -82,56 +81,7 @@ def segment_frame(frame, background) -> Stages:
     return Stages(signed, abs_diff, grad_norm, mask)
 
 
-def _segment_frame(
-    frame: np.ndarray,
-    background: np.ndarray,
-    blur_sigma: float = 1.0,
-    edge_gain: float = 1.0,         
-    min_interior_snr: float = 2.5, 
-) -> Stages:
-    signed = frame.astype(np.float32) - background
-    abs_diff = np.abs(signed)
-
-    # Light denoise and gradient on `signed` 
-    signed_smooth = cv2.GaussianBlur(signed, (0, 0), sigmaX=blur_sigma)
-    gx = cv2.Scharr(signed_smooth, cv2.CV_32F, 1, 0) / 16.0
-    gy = cv2.Scharr(signed_smooth, cv2.CV_32F, 0, 1) / 16.0
-    mag = cv2.magnitude(gx, gy)
-    # Noise-referenced gradient map 
-    noise_grad = max(float(1.4826 * np.median(mag)), 1.5)
-    grad_norm = np.clip((mag / noise_grad) * 18.0, 0, 255).astype(np.uint8)
-
-    # Contrast-gated Otsu on gradients 
-    otsu_thresh, _ = cv2.threshold(grad_norm, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    min_valid_thresh = 3.5 * 18.0  
-    thresh = max(float(otsu_thresh), min_valid_thresh) * edge_gain
-    edges = (grad_norm >= thresh).astype(np.uint8) * 255
-
-    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, k)
-    filled = binary_fill_holes(closed > 0).astype(np.uint8)
-    opened = cv2.morphologyEx(filled, cv2.MORPH_OPEN, k)
-
-    # Verify each filled component against actual image signal (rejects hallucinated fills)
-    noise_int = max(float(1.4826 * np.median(np.abs(signed_smooth))), 2.0)
-    int_snr = np.abs(signed_smooth) / noise_int
-
-    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(opened, connectivity=8)
-    clean_mask = np.zeros_like(opened, dtype=np.uint8)
-
-    for lbl in range(1, num_labels):
-        if stats[lbl, cv2.CC_STAT_AREA] < 100:
-            continue
-        comp = labels == lbl
-        if float(np.percentile(int_snr[comp], 75)) >= min_interior_snr:
-            clean_mask[comp] = 255
-
-    return Stages(signed, abs_diff, grad_norm, clean_mask)
-
-
-
-
-def potentiels_candidats(frame, background, cfg: PipelineConfig, return_stages = False):
+def potentiels_candidats(frame, background, cfg, return_stages):
 
     etapes = segment_frame(frame, background)
     noise_sigma = estimate_noise_sigma(etapes.signed_diff)
