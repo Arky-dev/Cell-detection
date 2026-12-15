@@ -1,206 +1,118 @@
+import os
+import tempfile
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 import cv2
 import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
-from PIL import Image
-import os
-import tifffile as tiff
-from scipy.ndimage.measurements import label
-from scipy.ndimage import gaussian_filter
 
-image = cv2.imread(r'C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\page_2.jpeg', cv2.IMREAD_GRAYSCALE)
-image2 = cv2.imread(r'C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\page_2.jpeg', cv2.IMREAD_GRAYSCALE)
+import tqdm
+
+from config.config import PipelineConfig
+from src.detection import compute_backgrounds, detect_cells
+from src.io import detections_to_csv, save_detections, load_stack
+from src.postprocessing.rafinement import raf_proximite, refine_temporal
+from src.visualization.visualization import visualize_detections, visualize_refinement_on_frame
 
 
-def show_image(img, title):
-    plt.imshow(img, cmap='gray')
-    plt.title(title)
-    plt.axis('off')
-    plt.show()
+_W: dict = {}   # NE PAS TOUCHER
 
 
-def full_process(image, name, out_folder):
-
-    show_image(image, '')
-
-    sobelx = cv2.Sobel(image,cv2.CV_64F,1,0,ksize=5)
-    sobely = cv2.Sobel(image,cv2.CV_64F,0,1,ksize=5)
-    mag = cv2.magnitude(sobelx, sobely)
-    image2 = cv2.normalize(mag, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-    show_image(image2, '')
-
-    L = len(image2)
-    N = 8
-
-    for i in range(N):
-        for j in range(N):
-            subimg = image2[i*L//N:(i+1)*L//N, j*L//N:(j+1)*L//N]
-            ret, otsu_thresh = cv2.threshold(
-                subimg, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-            if np.corrcoef(otsu_thresh[:-1,:].flatten(), otsu_thresh[1:,:].flatten())[0, 1] >= 0.5:
-                image2[i*L//N:(i+1)*L//N, j*L//N:(j+1)*L//N] = otsu_thresh
-            else:
-                image2[i*L//N:(i+1)*L//N, j*L//N:(j+1)*L//N] = np.zeros_like(image2[i*L//N:(i+1)*L//N, j*L//N:(j+1)*L//N])
-    show_image(image2, '')
-
-    blurred = gaussian_filter(image2, sigma=4)
-    show_image(image2, '')
-
-    _, otsu_thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    image2 = otsu_thresh
-    show_image(image2, '')
-
-    structure = np.ones((3, 3), dtype=np.uint8)
-    labeled, ncomponents = label(image2, structure)
-
-    indices = np.indices(image2.shape).T[:,:,[1, 0]]
-
-    plt.imshow(image, cmap='gray')
-    for index in range(1, np.max(labeled)+1):
-        indexes = indices[labeled == index]
-        mini_y = min([e[0] for e in indexes])
-        mini_x = min([e[1] for e in indexes])
-        maxi_y = max([e[0] for e in indexes])
-        maxi_x = max([e[1] for e in indexes])
-
-        width = maxi_x-mini_x
-        height = maxi_y-mini_y
-
-        if 30 <= width < 150 and 30 <= height < 150:
-            plt.gca().add_patch(Rectangle((mini_x,mini_y),width,height,linewidth=1,edgecolor='red',facecolor='none'))
-
-    plt.show()
-    # plt.savefig(os.path.join(out_folder, name+'.png'))
-    plt.cla()
-
-def modify_image(path_in, path_out, N = 4) : 
-    image = cv2.imdecode(np.fromfile(path_in, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
-    print(path_in)
-    sobelx = cv2.Sobel(image,cv2.CV_64F,1,0,ksize=5)
-    sobely = cv2.Sobel(image,cv2.CV_64F,0,1,ksize=5)
-    image = cv2.magnitude(sobelx, sobely).astype(np.uint8)
-    L = len(image)
-    vote1 = np.zeros_like(image)
-    vote2 = np.zeros_like(image)
-    vote3 = np.zeros_like(image)
-    vote4 = np.zeros_like(image)
-
-    for i in range(N):
-        for j in range(N):
-             subimg = image[i*L//N:(i+1)*L//N, j*L//N:(j+1)*L//N]
-             ret, otsu_thresh = cv2.threshold(
-                 subimg, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-             vote1[i*L//N:(i+1)*L//N, j*L//N:(j+1)*L//N] = otsu_thresh
-
-    for i in range(N - 1):
-        for j in range(N - 1):
-            subimg = image[L//(2*N) + i*L//N:L//(2*N) +(i+1)*L//N, L//(2*N) + j*L//N:L//(2*N) +(j+1)*L//N]
-            ret, otsu_thresh = cv2.threshold(
-                subimg, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-            vote2[L//(2*N) + i*L//N:L//(2*N)+(i+1)*L//N, L//(2*N) + j*L//N:L//(2*N)+(j+1)*L//N] = otsu_thresh
-
-    for i in range(N):
-            for j in range(N - 1):
-                subimg = image[ i*L//N: (i+1)*L//N, L//(2*N) + j*L//N:L//(2*N) +(j+1)*L//N]
-                ret, otsu_thresh = cv2.threshold(
-                    subimg, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-                vote3[ i*L//N:(i+1)*L//N, L//(2*N) + j*L//N:L//(2*N)+(j+1)*L//N] = otsu_thresh
-
-    for i in range(N - 1):
-            for j in range(N):
-                subimg = image[L//(2*N) + i*L//N:L//(2*N) +(i+1)*L//N,  j*L//N:(j+1)*L//N]
-                ret, otsu_thresh = cv2.threshold(
-                    subimg, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-                vote4[L//(2*N) + i*L//N:L//(2*N)+(i+1)*L//N, j*L//N:(j+1)*L//N] = otsu_thresh
-
-    
-    votes = ((vote1 == 255).astype(int) +
-         (vote2 == 255).astype(int) +
-         (vote3 == 255).astype(int) +
-         (vote4 == 255).astype(int))
-
-    largeur = L // (2*N)
-
-    mask_bord = np.zeros_like(votes, dtype=bool)
-    mask_bord[:, :largeur] = True
-    mask_bord[:, -largeur:] = True
-    mask_bord[:largeur, :] = True
-    mask_bord[-largeur:, :] = True
-
-    mask = np.where(mask_bord, votes >= 2, votes >= 3)
-
-    image = np.zeros_like(image)
-    image[mask] = 255
-
-    #les coins
-    image[:largeur, :largeur] = vote1[:largeur, :largeur]
-    image[:largeur, -largeur:] = vote1[:largeur, -largeur:]
-    image[-largeur:, :largeur] = vote1[-largeur:, :largeur]
-    image[-largeur:, -largeur:] = vote1[-largeur:, -largeur:]
+def _init_worker(stack_path, bg_path, bg_index, cfg):
+    cv2.setNumThreads(1)   # avoid N workers x M OpenCV threads fighting for the CPU
+    _W["stack"] = np.load(stack_path, mmap_mode="r")   # memory-mapped: shared via the OS cache, not copied
+    _W["bg"] = np.load(bg_path, mmap_mode="r")
+    _W["bg_index"] = bg_index
+    _W["cfg"] = cfg
 
 
-    image = gaussian_filter(image, sigma = 4)
-    ret, image = cv2.threshold(
-                        image, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+def _process_frame(t: int):
+    cfg = _W["cfg"]
+    frame = np.array(_W["stack"][t])
+    background = np.array(_W["bg"][_W["bg_index"][t]], dtype=np.float32)
+    return raf_proximite(detect_cells(frame, background, cfg), cfg.spatial)
 
 
-    cv2.imwrite(path_out, image)
+def run(stack, cfg: PipelineConfig, n_workers: int | None = 1):
+    """Return (raw_per_frame, clean_per_frame).
+
+    n_workers = 1    -> sequential (easiest to debug)
+    n_workers = None -> all CPU cores minus one
+    """
+    backgrounds = compute_backgrounds(stack)
+
+    if n_workers is None:
+        n_workers = max(1, (os.cpu_count() or 2) - 1)
+
+    if n_workers == 1:
+        raw = [
+            raf_proximite(detect_cells(frame, bg, cfg), cfg.spatial)
+            for frame, bg in zip(tqdm.tqdm(stack, desc="detect"), backgrounds)
+        ]
+    else:
+        # backgrounds are shared objects when global/rolling: store each distinct one once
+        uniq, bg_index, seen = [], [], {}
+        for b in backgrounds:
+            if id(b) not in seen:
+                seen[id(b)] = len(uniq)
+                uniq.append(b)
+            bg_index.append(seen[id(b)])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            stack_path = os.path.join(tmp, "stack.npy")
+            bg_path = os.path.join(tmp, "bg.npy")
+            np.save(stack_path, np.asarray(stack))
+            np.save(bg_path, np.stack(uniq).astype(np.float32))
+
+            with ProcessPoolExecutor(
+                max_workers=n_workers,
+                initializer=_init_worker,
+                initargs=(stack_path, bg_path, bg_index, cfg),
+            ) as ex:
+                raw = list(tqdm.tqdm(ex.map(_process_frame, range(len(stack)), chunksize=1),
+                                     total=len(stack), desc=f"detect x{n_workers}"))
+
+    clean = refine_temporal(raw, cfg.temporal)
+    return raw, clean
 
 
+def run_video(tif_path, out_prefix, cfg: PipelineConfig | None = None,
+              channel=0, n_channels=1, preview_frame=None, n_workers=1):
+    cfg = cfg or PipelineConfig()
+    os.makedirs(os.path.dirname(os.path.abspath(out_prefix)), exist_ok=True)
 
-        
-    # _, thresh_img190 = cv2.threshold(sobel, 190, 255, cv2.THRESH_BINARY)
-    # show_image(thresh_img190, "Otsu’s Thresholding")
+    stack = load_stack(str(tif_path), channel=channel, n_channels=n_channels)
+    raw, clean = run(stack, cfg, n_workers)
 
+    save_detections(f"{out_prefix}_detections.pkl", clean, cfg)
+    detections_to_csv(f"{out_prefix}_detections.csv", clean)
+    cfg.save(f"{out_prefix}_config.json")
 
-# plt.subplot(2,2,1),plt.imshow(image,cmap = 'gray')
-# plt.title('Original'), plt.xticks([]), plt.yticks([])
-# plt.subplot(2,2,2),plt.imshow(laplacian,cmap = 'gray')
-# plt.title('Laplacian'), plt.xticks([]), plt.yticks([])
-# plt.subplot(2,2,3),plt.imshow(sobelx,cmap = 'gray')
-# plt.title('Sobel X'), plt.xticks([]), plt.yticks([])
-# plt.subplot(2,2,4),plt.imshow(sobely,cmap = 'gray')
-# plt.title('Sobel Y'), plt.xticks([]), plt.yticks([])
+    n_total = sum(len(f) for f in clean)
+    n_bridged = sum(d.interpolated for f in clean for d in f)
+    print(f"{len(clean)} frames, {n_total} detections ({n_bridged} bridged), "
+          f"{n_total / max(len(clean), 1):.1f} per frame")
 
-# plt.show()
-
-
-
-def convertToJpeg(filepath, outfolder = None, modify = True):
-    if outfolder is None : 
-        outfolder = filepath.split('.')[0]
-    os.makedirs(outfolder, exist_ok=True)
-
-    im = Image.open(filepath)
-
-    with tiff.TiffFile(filepath) as tif:
-        for i, page in enumerate(tif.pages):
-            # Extract the page data as a 16-bit numpy array
-            data = page.asarray()
-            
-            # Save as an individual 16-bit TIFF
-            output_name = f"page_{i}.jpeg"
-            output_name2 = f"page_{i}_modified.jpeg"
-            tiff.imwrite(os.path.join(outfolder, output_name2), data, photometric='minisblack')
-            if modify : 
-                modify_image(os.path.join(outfolder, output_name2), os.path.join(outfolder, output_name2), 4)
-            print(f"Saved {output_name} with shape {data.shape} and dtype {data.dtype}")
-
-
+    if preview_frame is not None:
+        t = preview_frame
+        visualize_refinement_on_frame(stack[t], raw[t], clean[t], cfg.temporal.high_conf_thresh,
+                                      title=f"Frame {t}")
+        visualize_detections(stack[t], clean[t], title=f"Final detections, frame {t}")
+    return stack, raw, clean
 
 
 if __name__ == "__main__":
-    # FOLDER_PATH = r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\data\_1_MMStack_A1_1"
-    # OUT_FOLDER = r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\data\BB_detected"
 
-    # os.makedirs(OUT_FOLDER, exist_ok=True)
+    BASE = Path(r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision")
 
-    # for filename in os.listdir(FOLDER_PATH):
-    #     print(filename)
-    #     image = cv2.imread(os.path.join(FOLDER_PATH, filename), cv2.IMREAD_GRAYSCALE)
-    #     full_process(image, filename.split('.')[0], OUT_FOLDER)
+    TIF_PATH   = BASE / "data" / "_1_MMStack_A1_1.ome.tif"
+    OUT_PREFIX = str(BASE / "Cell detection" / "results" / "A1_1")
 
-    full_process(image, 'test', 'efgz')
+    cfg = PipelineConfig()
+    # cfg = PipelineConfig.load(r"small_cells.json")   # or load a JSON config
+    # cfg.spatial.keep_threshold = 0.43                # old behaviour (disables most temporal rescue)
+    # cfg.temporal.high_conf_thresh = 0.2              # use this before validate.py's sweep
 
-    
-    # convertToJpeg(r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\data\_1_MMStack_A1_1.ome.tif")
+    PREVIEW_FRAME = 80
+    N_WORKERS = None # None ça met à nombre de coeurs -1
+
+    stack, raw, clean = run_video(TIF_PATH, OUT_PREFIX, cfg, preview_frame=PREVIEW_FRAME, n_workers=N_WORKERS)

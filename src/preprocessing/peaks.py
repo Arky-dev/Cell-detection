@@ -11,7 +11,7 @@ def show_bbox_log(frame: np.ndarray, bbox: tuple[int, int, int, int], sigma: flo
     x, y, w, h = bbox
     img_h, img_w = frame.shape[:2]
 
-    # Pad slightly before filtering to avoid border artifacts, then crop back to exact bbox
+    # Pad before filtering to avoid border artifacts, then crop back to exact bbox
     pad = int(np.ceil(3 * sigma))
     x0, y0 = max(0, x - pad), max(0, y - pad)
     x1, y1 = min(img_w, x + w + pad), min(img_h, y + h + pad)
@@ -22,21 +22,6 @@ def show_bbox_log(frame: np.ndarray, bbox: tuple[int, int, int, int], sigma: flo
 
     raw_crop = frame[y : y + h, x : x + w]
     log_crop = lap_patch[y - y0 : y - y0 + h, x - x0 : x - x0 + w]
-
-    # fig, axes = plt.subplots(1, 2, figsize=(9, 4))
-
-    # axes[0].imshow(raw_crop, cmap="gray")
-    # axes[0].set_title("Original BBox")
-    # axes[0].axis("off")
-
-    # vmax = max(float(np.max(np.abs(log_crop))), 1e-6)
-    # im = axes[1].imshow(log_crop, cmap="RdBu_r", vmin=-vmax, vmax=vmax)
-    # axes[1].set_title(f"LoG (sigma={sigma})")
-    # axes[1].axis("off")
-    # fig.colorbar(im, ax=axes[1], fraction=0.046, pad=0.04)
-
-    # plt.tight_layout()
-    # plt.show()
 
     return log_crop
 

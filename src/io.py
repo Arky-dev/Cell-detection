@@ -24,7 +24,7 @@ def load_detections(path: str) -> tuple[list[list[Detection]], PipelineConfig | 
 
 
 def detections_to_csv(path: str, frames: list[list[Detection]]) -> None:
-    """One row per detection: t, x, y, confidence, hull_area, interpolated. Handy for R / Excel / the biologists."""
+    """One row per detection: t, x, y, confidence, hull_area, interpolated."""
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["t", "x", "y", "confidence", "hull_area", "interpolated"])
@@ -34,7 +34,6 @@ def detections_to_csv(path: str, frames: list[list[Detection]]) -> None:
                             f"{d.confidence:.4f}", f"{d.hull_area:.1f}", int(d.interpolated)])
 
 
-# def save_detections_mdf(mdf_path, frame_detections)
 
 
 

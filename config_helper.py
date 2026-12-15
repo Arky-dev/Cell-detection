@@ -169,7 +169,6 @@ def show_size_histogram(
         areas, bins=40, alpha=0.45, color="steelblue", label="Raw detections"
     )
 
-    # Scale probability density (normalized on [a, fit_max_area]) to bin counts
     bin_width = bin_edges[1] - bin_edges[0]
     scale = fit["n_fit"] * bin_width
     grid = fit["grid"]
@@ -230,7 +229,7 @@ if __name__ == "__main__":
         stack,
         backgrounds,
         cfg,
-        max_exp_scale=750.0,       # Decrease (e.g. 550.0) to make the exponential steeper
-        min_gaussian_weight=0.40,  # Increase (e.g. 0.50) to put more mass in the Gaussian
+        max_exp_scale=750.0,       # Decrease to make the exponential steeper
+        min_gaussian_weight=0.40,  # Increase to put more mass in the Gaussian
     )
     print(f"Gaussian peak (mu): {gaussian_peak}, std (sigma): {gaussian_std}")

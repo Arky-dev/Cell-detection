@@ -80,16 +80,7 @@ def detect_cells_scored(
     abs_diff = np.abs(signed)
     diff = abs_diff
 
-    # log_sigmas = np.geomspace(4.0, 45.0, num=6)
-    # log_stack = np.stack([
-    #     cv2.Laplacian(cv2.GaussianBlur(signed_diff, (0, 0), sigmaX=s), cv2.CV_32F, ksize=3) * (s ** 2)
-    #     for s in log_sigmas
-    # ], axis=0)
-
-    # sobelx = cv2.Sobel(diff, cv2.CV_64F, 1, 0, ksize=3)
-    # sobely = cv2.Sobel(diff, cv2.CV_64F, 0, 1, ksize=3)
-    # mag = cv2.magnitude(sobelx, sobely)
-    sm = cv2.GaussianBlur(abs_diff, (0, 0), 1.0)          # try 0.7 to 1.5; your σ=2 was probably too strong
+    sm = cv2.GaussianBlur(abs_diff, (0, 0), 1.0)      
     mag = cv2.magnitude(cv2.Scharr(sm, cv2.CV_32F, 1, 0), cv2.Scharr(sm, cv2.CV_32F, 0, 1))
     grad_norm = cv2.normalize(mag, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
 
@@ -299,8 +290,6 @@ def refine_detections_temporally(
                         best_after[r] = support
 
         # Combine before/after support:
-        # - Bracketed on both sides (before & after): full average of best_before and best_after
-        # - Visible on one side only (e.g., entering/exiting or clarifying): 92% of strongest neighbor
         has_both = (best_before > 0) & (best_after > 0)
         bracket_score = np.where(has_both, 0.5 * (best_before + best_after), 0.0)
         onesided_score = 0.92 * np.maximum(best_before, best_after)
@@ -320,7 +309,7 @@ def refine_detections_temporally(
                 det_copy["interpolated"] = False
                 kept.append(det_copy)
 
-        # Optional: bridge 1-frame complete dropouts where a clear cell is at both t-1 and t+1
+        # Bridge 1-frame complete dropouts where a clear cell is at both t-1 and t+1
         if fill_gaps and 0 < t < n_frames - 1:
             cand_prev = [
                 i for i in range(len(detections_per_frame[t - 1]))
@@ -389,7 +378,6 @@ def _format_det_stats(idx: int, det: dict) -> str:
     """Format all statistics in a detection dictionary into a clean multi-line string."""
     lines = [f"Cell #{idx}"]
 
-    # Preferred display order for known keys
     priority_keys = [
         ("confidence", "Confidence", ".3f"),
         ("raw_confidence", "Raw conf.", ".3f"),
@@ -413,12 +401,6 @@ def _format_det_stats(idx: int, det: dict) -> str:
     lines.append(f"Centroid: ({cx:.1f}, {cy:.1f})")
     lines.append(f"BBox: x={x}, y={y}, w={w}, h={h}")
 
-    # for key, val in det.items():
-    #     if key not in shown:
-    #         if isinstance(val, float):
-    #             lines.append(f"{key}: {val:.3f}")
-    #         else:
-    #             lines.append(f"{key}: {val}")
 
     return "\n".join(lines)
 
@@ -443,7 +425,7 @@ def visualize_detections(frame, detections, title="Détections de l'image"):
         ax.text(x, y - 4, f"{area}px", color="yellow", fontsize=7)
         ax.text(x, y + h + 12, f"{confidence:.2f}", color="yellow", fontsize=7)
 
-    # Hover tooltip annotation (hidden until cursor enters a bounding box)
+    # Hover tooltip annotation 
     annot = ax.annotate(
         "",
         xy=(0, 0),
@@ -458,7 +440,7 @@ def visualize_detections(frame, detections, title="Détections de l'image"):
     )
     annot.set_visible(False)
 
-    hovered_idx = [None]  # mutable state to avoid redrawing when cursor stays on the same cell
+    hovered_idx = [None]  
 
     def on_hover(event):
         if event.inaxes != ax or event.xdata is None or event.ydata is None:
@@ -472,7 +454,7 @@ def visualize_detections(frame, detections, title="Détections de l'image"):
 
         mx, my = event.xdata, event.ydata
 
-        # Find all boxes containing the cursor; if overlapping, pick the closest centroid
+        # Find all boxes containing the cursor
         candidates = []
         for i, det in enumerate(detections):
             x, y, w, h = det["bbox"]
@@ -586,13 +568,6 @@ if __name__ == "__main__":
     stack = load_stack(tif_path, channel=0, n_channels=1)
     background = np.median(stack, axis=0).astype(np.float32)
 
-    # truc = np.abs(np.abs(stack[1]-stack[0])-np.mean(np.abs(stack[1]-stack[0])))
-    # for i in range(1,40):
-    #     truc += np.abs(np.abs(stack[i+1]-stack[i])-np.mean(np.abs(stack[i+1]-stack[i])))
-    # truc = truc/10
-
-    # visualize_detections(truc, [])
-
     stackno = 0
     dets, stages = detect_cells_scored(
         stack[stackno],
@@ -600,9 +575,7 @@ if __name__ == "__main__":
         low_conf_thresh=0.0,
         etapes=True,
     )
-    # log_crop = show_bbox_log(stack[0], (312, 1191, 86, 101), sigma=4.0)
-    # n_peaks, peaks = count_log_peaks(log_crop, stack[0], dets[41]["cnt"], bbox, polarity="positive", plot=True)
-    # n_peaks, peaks = count_log_peaks(log_crop, polarity="auto", min_rel_height=0.35, plot=True)
+
 
     dets = refine_by_closeness(dets, threshold=0.0)
     visualize_detections(stack[stackno], dets)
@@ -611,69 +584,3 @@ if __name__ == "__main__":
     log_crop = show_bbox_log(stages["grad_norm"], det["bbox"], sigma=4.0)
     n_peaks, peaks = count_log_peaks(log_crop, stack[stackno], det["contour"], det["bbox"], polarity="positive", plot=True, same_polarity_thresh=0.1)
 
-    # visualize_debug_stages(stack[0], dets, stages)
-
-    # all_detections = [refine_by_closeness(detect_cells_scored(frame,background,low_conf_thresh=0.0,etapes=False), threshold=0.4319865828347951) for frame in tqdm.tqdm(stack)]
-
-    # with open(r'C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\optimized_detections.pkl', 'wb') as handle:
-    #     pickle.dump(all_detections, handle, protocol=pickle.HIGHEST_PROTOCOL)
-    
-    # tracks = track_cells(all_detections, max_dist=35.0, max_missed=2, min_track_len=5)
-    # tracks = track_cells(all_detections, max_dist=35.0, max_missed=2, min_track_len=5)
-    # save_tracking_video(stack, tracks, output_path=r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\data\tracked.mp4", fps=5, tail_length=144)
-
-
-    # target_frame = 4
-    # window = 2
-    # start = max(0, target_frame - window)
-    # end = min(len(stack), target_frame + window + 1)
-    # local_idx = target_frame - start
-
-    # raw_window_dets = [
-    #     refine_by_closeness(detect_cells_scored(f, background, low_conf_thresh=0.0), threshold=0.1)
-    #     for f in tqdm.tqdm(stack)
-    # ]
-
-    # # 3. Second pass: temporal refinement across the window
-    # clean_detections = refine_detections_temporally(
-    #     raw_window_dets,
-    #     window=2,
-    #     high_conf_thresh=0.48,  # lower to 0.42 if you want even higher recall
-    #     min_rescue_raw=0.12,
-    #     fill_gaps=True,
-    # )
-
-    # with open(r'C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision\Cell detection\optimized_detections_timed_t01.pkl', 'wb') as handle:
-    #     pickle.dump(clean_detections, handle, protocol=pickle.HIGHEST_PROTOCOL)
-
-    # raw_t = raw_window_dets[local_idx]
-    # refined_t = refined_window_dets[local_idx]
-
-    # # 4. Print numerical comparison for `target_frame`
-    # refined_lookup = {
-    #     (round(d["centroid"][0], 2), round(d["centroid"][1], 2)): d for d in refined_t
-    # }
-    # print(f"Frame {target_frame}: {len(raw_t)} raw candidates -> {len(refined_t)} accepted\n")
-    # for i, det in enumerate(raw_t):
-    #     key = (round(det["centroid"][0], 2), round(det["centroid"][1], 2))
-    #     if key in refined_lookup:
-    #         r = refined_lookup[key]
-    #         status = "KEPT" if r["raw_confidence"] >= high_thresh else "RESCUED"
-    #         print(
-    #             f"  Cell #{i:02d} [{status:8s}] | peaks={det['peaks']} | "
-    #             f"raw={r['raw_confidence']:.3f} | temporal={r['temporal_confidence']:.3f} | final={r['confidence']:.3f}"
-    #         )
-    #     else:
-    #         print(
-    #             f"  Cell #{i:02d} [REJECTED] | peaks={det['peaks']} | "
-    #             f"raw={det['confidence']:.3f} (< {high_thresh:.2f} after temporal check)"
-    #         )
-
-    # # 5. Visualize the result
-    # visualize_refinement_on_frame(
-    #     stack[target_frame],
-    #     raw_t,
-    #     refined_t,
-    #     high_conf_thresh=high_thresh,
-    #     title=f"Frame {target_frame}",
-    # )

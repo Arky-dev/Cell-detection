@@ -11,9 +11,9 @@ import imageio.v2 as imageio
 import os
 from src.io import load_stack
 from scipy.optimize import linear_sum_assignment
+from pathlib import Path
 
 def _get(cell, key):
-    """Lit un champ sur un dict OU sur un objet dataclass."""
     if isinstance(cell, dict):
         return cell[key]
     return getattr(cell, key)
@@ -244,7 +244,8 @@ def visualize_trajectories(stack, trajectories, min_length=5, output="trajectori
 
 
 if __name__ == "__main__":
-    tif_path = "../data/_1_MMStack_A2_1.ome.tif"
+    BASE = Path(__file__).resolve().parent
+    tif_path   = BASE / "data" / "_1_MMStack_A1_1.ome.tif"
     stack = load_stack(tif_path, channel=0, n_channels=1)
     with open("results/A2_1_detections.pkl", "rb") as f:
         all_detections = pickle.load(f)["detections"]

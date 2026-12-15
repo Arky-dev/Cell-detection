@@ -21,7 +21,7 @@ _W: dict = {}   # NE PAS TOUCHER
 
 def _init_worker(stack_path, bg_path, bg_index, cfg):
     cv2.setNumThreads(1)   # avoid N workers x M OpenCV threads fighting for the CPU
-    _W["stack"] = np.load(stack_path, mmap_mode="r")   # memory-mapped: shared via the OS cache, not copied
+    _W["stack"] = np.load(stack_path, mmap_mode="r")   
     _W["bg"] = np.load(bg_path, mmap_mode="r")
     _W["bg_index"] = bg_index
     _W["cfg"] = cfg
@@ -85,7 +85,8 @@ def run_video(tif_path, out_prefix, cfg: PipelineConfig | None = None,
               channel=0, n_channels=1, preview_frame=None, n_workers=1,
               track=True, track_kwargs=None,
               visualize_tracks=True, min_length=20,
-              track_output=None, track_fps=1, base_name_traj = "trajectories.mp4"):
+              track_output=None, track_fps=1, base_name_traj="trajectories.mp4",
+              stats=True):
     cfg = cfg or PipelineConfig()
     os.makedirs(os.path.dirname(os.path.abspath(out_prefix)), exist_ok=True)
 
@@ -129,10 +130,7 @@ def run_video(tif_path, out_prefix, cfg: PipelineConfig | None = None,
             )
 
             # Export for ImageJ / MTrackJ
-        tracking_dir = os.path.join(
-            os.path.dirname(os.path.abspath(tif_path)),
-            "Cell_tracking_results"
-        )
+        tracking_dir = os.path.dirname(os.path.abspath(out_prefix))
         os.makedirs(tracking_dir, exist_ok=True)
 
         mdf_path = os.path.join(
@@ -143,20 +141,80 @@ def run_video(tif_path, out_prefix, cfg: PipelineConfig | None = None,
         save_trajectories_mdf(long_trajectories, mdf_path)
         print(f"MTrackJ file saved: {mdf_path}")
 
+    if stats:
+        print_stats(raw, clean, trajectories, min_length=min_length)
+
     return stack, raw, clean, trajectories
+
+
+
+def print_stats(raw, clean, trajectories=None, min_length=20):
+    """Affiche un résumé statistique de la détection et du tracking."""
+    n_frames = len(clean)
+    per_frame = np.array([len(f) for f in clean])
+    per_frame_raw = np.array([len(f) for f in raw])
+    n_total = int(per_frame.sum())
+    n_raw = int(per_frame_raw.sum())
+    n_bridged = sum(d.interpolated for f in clean for d in f)
+
+    print("\n" + "=" * 50)
+    print("STATISTIQUES")
+    print("=" * 50)
+
+    # --- Détection ---
+    print("[Détection]")
+    print(f"  Frames                         : {n_frames}")
+    print(f"  Cellules/frame (moy ± écart)   : {per_frame.mean():.1f} ± {per_frame.std():.1f}")
+    print(f"  Cellules/frame (min / médiane / max) : "
+          f"{per_frame.min()} / {np.median(per_frame):.0f} / {per_frame.max()}")
+    print(f"  Frames sans aucune détection   : {int((per_frame == 0).sum())}")
+    print(f"  Détections brutes -> finales   : {n_raw} -> {n_total} "
+          f"({100 * n_total / max(n_raw, 1):.1f} % conservées)")
+    print(f"  Détections interpolées (bridged): {n_bridged} "
+          f"({100 * n_bridged / max(n_total, 1):.1f} %)")
+
+    # --- Tracking ---
+    if trajectories is None:
+        print("=" * 50)
+        return
+
+    lengths = np.array([len(tr["frames"]) for tr in trajectories])
+    long_trs = [tr for tr in trajectories if len(tr["frames"]) >= min_length]
+    long_len = np.array([len(tr["frames"]) for tr in long_trs])
+
+    print(f"[Tracking] (longue = au moins {min_length} frames)")
+    print(f"  Trajectoires totales           : {len(trajectories)}")
+    print(f"  Trajectoires longues           : {len(long_trs)} "
+          f"({100 * len(long_trs) / max(len(trajectories), 1):.1f} %)")
+    if len(trajectories):
+        print(f"  Longueur moyenne (toutes)      : {lengths.mean():.1f} frames")
+    if len(long_trs):
+        print(f"  Longueur moyenne (longues)     : {long_len.mean():.1f} ± {long_len.std():.1f} frames")
+        print(f"  Longueur min / médiane / max   : "
+              f"{long_len.min()} / {np.median(long_len):.0f} / {long_len.max()}")
+        print(f"  Longues couvrant toute la vidéo: {int((long_len >= n_frames).sum())}")
+
+        gaps = [(max(tr["frames"]) - min(tr["frames"]) + 1) - len(tr["frames"]) for tr in long_trs]
+        print(f"  Trous moyens par longue traj.  : {np.mean(gaps):.2f} frames")
+
+        n_in_long = int(long_len.sum())
+        print(f"  Détections dans une longue traj.: {n_in_long}/{n_total} "
+              f"({100 * n_in_long / max(n_total, 1):.1f} %)")
+        print(f"  Longues trajectoires actives/frame (moy): {n_in_long / max(n_frames, 1):.1f}")
+    print("=" * 50)
 
 
 
 if __name__ == "__main__":
 
-    BASE = Path(__file__).resolve().parent.parent
+    BASE = Path(__file__).resolve().parent
     TIF_PATH   = BASE / "data" / "_1_MMStack_A1_1.ome.tif"
-    OUT_PREFIX = str(BASE / "Cell detection" / "results" / "A1_1")
+    OUT_PREFIX = str(BASE / "results" / "A1_1")
 
     cfg = PipelineConfig()
 
     PREVIEW_FRAME = 80
-    N_WORKERS = None
+    N_WORKERS = 3 # None ça met à nombre de coeurs -1
 
     TRACK_KWARGS = dict(
         max_missing=2,
@@ -175,5 +233,6 @@ if __name__ == "__main__":
         visualize_tracks=True,
         min_length=20,
         track_fps=1,
-        base_name_traj = "trajectories"
+        base_name_traj = "trajectories", 
+        stats = True
     )

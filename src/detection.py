@@ -68,12 +68,8 @@ def segment_frame(frame, background) -> Stages:
     signed = frame.astype(np.float32) - background
     abs_diff = np.abs(signed)
     diff = np.clip(abs_diff, 0, 255).astype(np.uint8)
-    # diff = cv2.GaussianBlur(diff, (0, 0), sigmaX=2.0)
 
-    # sobelx = cv2.Sobel(diff, cv2.CV_64F, 1, 0, ksize=3)
-    # sobely = cv2.Sobel(diff, cv2.CV_64F, 0, 1, ksize=3)
-    # mag = cv2.magnitude(sobelx, sobely)
-    sm = cv2.GaussianBlur(abs_diff, (0, 0), 1.0)          # try 0.7 to 1.5; your σ=2 was probably too strong
+    sm = cv2.GaussianBlur(abs_diff, (0, 0), 1.0)          
     mag = cv2.magnitude(cv2.Scharr(sm, cv2.CV_32F, 1, 0), cv2.Scharr(sm, cv2.CV_32F, 0, 1))
     grad_norm = np.clip(mag / (np.percentile(mag, 99.5) + 1e-8) * 255, 0, 255).astype(np.uint8)
 
@@ -90,35 +86,33 @@ def _segment_frame(
     frame: np.ndarray,
     background: np.ndarray,
     blur_sigma: float = 1.0,
-    edge_gain: float = 1.0,         # >1.0 = stricter edges (fewer false positives), <1.0 = more sensitive
-    min_interior_snr: float = 2.5,  # rejects hollow loops enclosing empty background
+    edge_gain: float = 1.0,         
+    min_interior_snr: float = 2.5, 
 ) -> Stages:
     signed = frame.astype(np.float32) - background
     abs_diff = np.abs(signed)
 
-    # 1. Light denoise and gradient on `signed` (avoids abs() double-edge artifacts)
+    # Light denoise and gradient on `signed` 
     signed_smooth = cv2.GaussianBlur(signed, (0, 0), sigmaX=blur_sigma)
     gx = cv2.Scharr(signed_smooth, cv2.CV_32F, 1, 0) / 16.0
     gy = cv2.Scharr(signed_smooth, cv2.CV_32F, 0, 1) / 16.0
     mag = cv2.magnitude(gx, gy)
-
-    # Stable noise-referenced gradient map (no per-frame min-max flicker)
+    # Noise-referenced gradient map 
     noise_grad = max(float(1.4826 * np.median(mag)), 1.5)
     grad_norm = np.clip((mag / noise_grad) * 18.0, 0, 255).astype(np.uint8)
 
-    # 2. Contrast-gated Otsu on gradients (prevents Otsu from thresholding empty noise frames)
+    # Contrast-gated Otsu on gradients 
     otsu_thresh, _ = cv2.threshold(grad_norm, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    min_valid_thresh = 3.5 * 18.0  # minimum 3.5x background gradient noise floor
+    min_valid_thresh = 3.5 * 18.0  
     thresh = max(float(otsu_thresh), min_valid_thresh) * edge_gain
     edges = (grad_norm >= thresh).astype(np.uint8) * 255
 
-    # 3. Tight morphology so masks hug real membranes without bridging gaps
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, k)
     filled = binary_fill_holes(closed > 0).astype(np.uint8)
     opened = cv2.morphologyEx(filled, cv2.MORPH_OPEN, k)
 
-    # 4. Verify each filled component against actual image signal (rejects hallucinated fills)
+    # Verify each filled component against actual image signal (rejects hallucinated fills)
     noise_int = max(float(1.4826 * np.median(np.abs(signed_smooth))), 2.0)
     int_snr = np.abs(signed_smooth) / noise_int
 
@@ -129,7 +123,6 @@ def _segment_frame(
         if stats[lbl, cv2.CC_STAT_AREA] < 100:
             continue
         comp = labels == lbl
-        # Must show genuine intensity departure from background inside the filled region
         if float(np.percentile(int_snr[comp], 75)) >= min_interior_snr:
             clean_mask[comp] = 255
 

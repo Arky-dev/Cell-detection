@@ -8,6 +8,8 @@ import pandas as pd
 from src.io import load_detections
 
 
+#lancer avec : "python -m src.validation.validation"
+
 def load_points_csv(path) -> dict[int, list[tuple[float, float]]]:
 
     df = pd.read_csv(path)
@@ -95,9 +97,6 @@ def evaluate(frames, ref, eval_frames, match="bbox", max_dist=20.0, min_conf=0.0
 
 def sweep(frames, ref, eval_frames, thresholds, **kw):
     """Global metrics vs. a minimum-confidence filter applied to the saved detections.
-
-    For a faithful sweep, run the pipeline with a LOW TemporalConfig.high_conf_thresh (e.g. 0.2)
-    so the pickle still contains the weak detections; bridging depends on that threshold.
     """
     print(f"{'thr':>6} {'TP':>6} {'FP':>6} {'FN':>6} {'prec':>7} {'rec':>7} {'F1':>7}")
     best = (None, -1.0)
@@ -179,15 +178,16 @@ def run_validation(pkl_path, csv_path, out_prefix, n_annotated=100, skip_frames=
 
 if __name__ == "__main__":
 
-    BASE = Path(r"C:\Users\paula\Documents\[1] School\[0] X\[3] 3A\Computer Vision")
 
-    PKL_PATH   = BASE / "Cell detection" / "pickels" / "optimized_detections_timed.pkl"  
+    BASE = Path(__file__).resolve().parents[2]
+
+    PKL_PATH   = BASE / "pickles" / "optimized_detections_timed.pkl"  
     CSV_PATH   = BASE / "data" / "pointageA1_1.csv" 
-    OUT_PREFIX = str(BASE / "data" / "validation_A1_1") 
+    OUT_PREFIX = str(BASE / "results" / "validation_A1_1") 
 
     N_ANNOTATED = 100  
     SKIP_FRAMES = [77] 
-    MATCH       = "bbox"     # "bbox" | "contour" | "distance"
+    MATCH       = "bbox"     # "bbox" ou "contour" ou "distance"
     MAX_DIST    = 20.0       # only used when MATCH == "distance"
     MIN_CONF    = 0.0  
     DO_SWEEP    = False 
