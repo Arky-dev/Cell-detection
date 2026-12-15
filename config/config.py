@@ -61,9 +61,9 @@ class TemporalConfig:
     one_sided_factor: float = 0.92
     fill_gaps: bool = True
     gap_area_rel_max: float = 0.55
-    bridge_dedup_dist: float = 15.0   # NEW: skip a bridged detection if a kept one is this close
-    two_sided_below: float = 0.0      # NEW: raw conf below this needs support on BOTH sides (try 0.25)
-    max_boost: float | None = None    # NEW: cap temporal rescue at raw + max_boost (try 0.25)
+    bridge_dedup_dist: float = 15.0 
+    two_sided_below: float = 0.0 
+    max_boost: float | None = None 
 
 
 @dataclass
@@ -77,7 +77,7 @@ class PipelineConfig:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "PipelineConfig":
+    def from_dict(cls, d) -> "PipelineConfig":
         return cls(
             seg=SegmentationConfig(**d.get("seg", {})),
             scoring=ScoringConfig(**d.get("scoring", {})),
@@ -85,11 +85,11 @@ class PipelineConfig:
             temporal=TemporalConfig(**d.get("temporal", {})),
         )
 
-    def save(self, path: str) -> None:
+    def save(self, path) -> None:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, indent=2)
 
     @classmethod
-    def load(cls, path: str) -> "PipelineConfig":
+    def load(cls, path) -> "PipelineConfig":
         with open(path, "r", encoding="utf-8") as f:
             return cls.from_dict(json.load(f))

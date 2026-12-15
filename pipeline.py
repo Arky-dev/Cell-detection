@@ -154,12 +154,9 @@ if __name__ == "__main__":
     OUT_PREFIX = str(BASE / "Cell detection" / "results" / "A1_1")
 
     cfg = PipelineConfig()
-    # cfg = PipelineConfig.load(r"small_cells.json")   # or load a JSON config
-    # cfg.spatial.keep_threshold = 0.43                # old behaviour (disables most temporal rescue)
-    # cfg.temporal.high_conf_thresh = 0.2              # use this before validate.py's sweep
 
     PREVIEW_FRAME = 80
-    N_WORKERS = 2 # None ça met à nombre de coeurs -1
+    N_WORKERS = None
 
     TRACK_KWARGS = dict(
         max_missing=2,

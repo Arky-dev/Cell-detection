@@ -1,11 +1,11 @@
-"""
-Hyperparameter optimisation of the cell-confidence function.
+#################################################
+#
+# This program was written by claude code to 
+# optimize the hyperparameters once and is not 
+# meant to be reused
+#
+#################################################
 
-Needs:  pip install optuna numpy scipy
-Input:  the pickle of detections produced with low_conf_thresh=0.0 / threshold=0.0
-        (list of frames, each a list of dicts)
-Scoring: your validate() function.
-"""
 import json
 import pickle
 from pathlib import Path

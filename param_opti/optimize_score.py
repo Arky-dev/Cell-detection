@@ -1,3 +1,12 @@
+#################################################
+#
+# This program was written by gemini hydrogen to 
+# optimize the hyperparameters once and is not 
+# meant to be reused
+#
+#################################################
+
+
 import json
 import pickle
 from pathlib import Path
@@ -5,10 +14,6 @@ from pathlib import Path
 import numpy as np
 import scipy.spatial
 
-# ---------------------------------------------------------------------------
-# 1. Import your validation function and ground-truth reference_points
-#    Replace `your_validation_module` with the actual filename (without .py)
-# ---------------------------------------------------------------------------
 from validation import validate, load_points_csv
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent 

@@ -5,7 +5,6 @@ from scipy.optimize import linear_sum_assignment
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 
-from config.config import SpatialConfig, TemporalConfig
 from src.detection import Detection
 
 
@@ -42,11 +41,7 @@ def raf_proximite(dets, cfg):
 
 
 
-def _gated_assignment(dist: np.ndarray, gate: float):
-    """Hungarian matching where pairs farther than `gate` can never be chosen.
-
-    (Gating AFTER the assignment lets a far pair steal a good partner.)
-    """
+def _gated_assignment(dist, gate):
     big = 1e6
     cost = np.where(dist > gate, big, dist)
     rows, cols = linear_sum_assignment(cost)
@@ -54,19 +49,16 @@ def _gated_assignment(dist: np.ndarray, gate: float):
     return rows[ok], cols[ok]
 
 
-def _frame_arrays(frames: list[list[Detection]]):
+def _frame_arrays(frames):
     coords = [np.array([d.centroid for d in f], dtype=np.float32).reshape(-1, 2) for f in frames]
     confs = [np.array([d.confidence for d in f], dtype=np.float32) for f in frames]
     areas = [np.array([d.hull_area for d in f], dtype=np.float32) for f in frames]
     return coords, confs, areas
 
 
-def _neighbor_support(t, frames, coords, confs, areas, cfg: TemporalConfig):
-    """For each detection at t: best weighted confidence from frames before / after.
+def _neighbor_support(t, frames, coords, confs, areas, cfg):
+    # Donne les scores de confiance en prenant en compte les voisins temporels de chaque détection potentielle
 
-    Returns (best_before, best_after, used_prev, used_next); used_* are indices in
-    frames[t-1] / frames[t+1] already matched to something at t.
-    """
     n_t = len(frames[t])
     before = np.zeros(n_t, np.float32)
     after = np.zeros(n_t, np.float32)
@@ -100,12 +92,11 @@ def _neighbor_support(t, frames, coords, confs, areas, cfg: TemporalConfig):
     return before, after, used_prev, used_next
 
 
-def _combine_support(before, after, raw, cfg: TemporalConfig):
-    """Merge before/after support into (temporal_conf, final_conf)."""
+def _combine_support(before, after, raw, cfg):
     both = (before > 0) & (after > 0)
     bracket = np.where(both, 0.5 * (before + after), 0.0)
     one_sided = cfg.one_sided_factor * np.maximum(before, after)
-    one_sided = np.where(raw < cfg.two_sided_below, 0.0, one_sided)   # weak raw -> need both sides
+    one_sided = np.where(raw < cfg.two_sided_below, 0.0, one_sided) 
     temporal = np.maximum(bracket, one_sided)
     if cfg.max_boost is not None:
         temporal = np.minimum(temporal, raw + cfg.max_boost)
@@ -113,12 +104,10 @@ def _combine_support(before, after, raw, cfg: TemporalConfig):
     return temporal, np.maximum(raw, rescue)
 
 
-def _bridge_gaps(t, frames, coords, confs, used_prev, used_next, kept, cfg: TemporalConfig):
-    """Synthesize detections at t where a clear cell exists at t-1 and t+1 but is missing at t."""
-    cand_prev = [i for i in range(len(frames[t - 1]))
-                 if i not in used_prev and confs[t - 1][i] >= cfg.high_conf_thresh]
-    cand_next = [j for j in range(len(frames[t + 1]))
-                 if j not in used_next and confs[t + 1][j] >= cfg.high_conf_thresh]
+def _bridge_gaps(t, frames, coords, confs, used_prev, used_next, kept, cfg):
+
+    cand_prev = [i for i in range(len(frames[t - 1])) if i not in used_prev and confs[t - 1][i] >= cfg.high_conf_thresh]
+    cand_next = [j for j in range(len(frames[t + 1])) if j not in used_next and confs[t + 1][j] >= cfg.high_conf_thresh]
     if not cand_prev or not cand_next:
         return []
 
